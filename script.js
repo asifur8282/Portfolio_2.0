@@ -115,7 +115,7 @@ document.addEventListener("DOMContentLoaded", () => {
         snowCanvas.height = Math.floor(h * dpr);
         snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        const targetCount = w < 640 ? 68 : 130;
+        const targetCount = w < 640 ? 36 : 70;
         if (snowflakes.length < targetCount) {
             for (let i = snowflakes.length; i < targetCount; i++) {
                 snowflakes.push(createFlake(w, h, true));
