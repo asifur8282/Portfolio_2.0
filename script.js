@@ -9,26 +9,285 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }, { threshold: 0.1 });
     animElements.forEach(el => observer.observe(el));
-    const darkToggle = document.getElementById('darkModeToggle');
-    const darkIcon = document.getElementById('darkModeIcon');
-    const darkText = document.getElementById('darkModeText');
-    function setDarkMode(isDark) {
-        document.body.classList.toggle('dark-mode', isDark);
-        if (isDark) {
-            darkIcon.textContent = '☀️';
-            darkText.textContent = 'Light Mode';
-        } else {
-            darkIcon.textContent = '🌙';
-            darkText.textContent = 'Dark Mode';
+    // =========================================================================
+    // Theme Management (Dark, Light, Winter) & Animated Snowfall Engine
+    // =========================================================================
+    const themeBtns = document.querySelectorAll('.theme-btn');
+    let snowCanvas = null;
+    let snowCtx = null;
+    let snowRaf = null;
+    let snowFadeTimeout = null;
+    let snowflakes = [];
+    let snowSprites = null;
+    let snowMouseWind = 0;
+    let lastSnowTick = 0;
+    let currentTheme = 'dark';
+
+    function createSnowSprites() {
+        if (snowSprites) return snowSprites;
+
+        // Sprite 0: Detailed 6-pointed ice crystal
+        const crystalCanvas = document.createElement('canvas');
+        crystalCanvas.width = 48;
+        crystalCanvas.height = 48;
+        const cCtx = crystalCanvas.getContext('2d');
+        cCtx.translate(24, 24);
+        cCtx.strokeStyle = 'rgba(240, 249, 255, 0.95)';
+        cCtx.lineWidth = 2.2;
+        cCtx.lineCap = 'round';
+        cCtx.shadowColor = 'rgba(125, 211, 252, 0.85)';
+        cCtx.shadowBlur = 6;
+        for (let i = 0; i < 6; i++) {
+            cCtx.save();
+            cCtx.rotate((i * Math.PI) / 3);
+            cCtx.beginPath();
+            cCtx.moveTo(0, 0);
+            cCtx.lineTo(0, -16);
+            cCtx.moveTo(0, -8);
+            cCtx.lineTo(-4.5, -12.5);
+            cCtx.moveTo(0, -8);
+            cCtx.lineTo(4.5, -12.5);
+            cCtx.stroke();
+            cCtx.restore();
+        }
+
+        // Sprite 1: Delicate 6-pointed frost star
+        const starCanvas = document.createElement('canvas');
+        starCanvas.width = 32;
+        starCanvas.height = 32;
+        const sCtx = starCanvas.getContext('2d');
+        sCtx.translate(16, 16);
+        sCtx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
+        sCtx.lineWidth = 1.8;
+        sCtx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+            sCtx.save();
+            sCtx.rotate((i * Math.PI) / 3);
+            sCtx.beginPath();
+            sCtx.moveTo(0, -10);
+            sCtx.lineTo(0, 10);
+            sCtx.stroke();
+            sCtx.restore();
+        }
+
+        // Sprite 2: Soft glowing snow orb (bokeh depth)
+        const orbCanvas = document.createElement('canvas');
+        orbCanvas.width = 24;
+        orbCanvas.height = 24;
+        const oCtx = orbCanvas.getContext('2d');
+        const grad = oCtx.createRadialGradient(12, 12, 1, 12, 12, 10);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+        grad.addColorStop(0.45, 'rgba(224, 242, 254, 0.65)');
+        grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+        oCtx.fillStyle = grad;
+        oCtx.beginPath();
+        oCtx.arc(12, 12, 10, 0, Math.PI * 2);
+        oCtx.fill();
+
+        snowSprites = [crystalCanvas, starCanvas, orbCanvas];
+        return snowSprites;
+    }
+
+    function createFlake(w, h, randomY = true) {
+        const depth = Math.random(); // 0 = far/small, 1 = close/large
+        const isCrystal = depth > 0.68 ? 0 : (depth > 0.35 ? 1 : 2);
+        return {
+            x: Math.random() * w,
+            y: randomY ? Math.random() * h : -30 - Math.random() * 40,
+            size: 7 + depth * 17,
+            vy: 28 + depth * 58,
+            swayAmp: 12 + depth * 22,
+            swayFreq: 0.6 + Math.random() * 0.9,
+            phase: Math.random() * Math.PI * 2,
+            rotation: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * (isCrystal === 2 ? 0 : 1.1),
+            alpha: 0.35 + depth * 0.58,
+            spriteIdx: isCrystal
+        };
+    }
+
+    function resizeSnowCanvas() {
+        if (!snowCanvas || !snowCtx) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        snowCanvas.width = Math.floor(w * dpr);
+        snowCanvas.height = Math.floor(h * dpr);
+        snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const targetCount = w < 640 ? 68 : 130;
+        if (snowflakes.length < targetCount) {
+            for (let i = snowflakes.length; i < targetCount; i++) {
+                snowflakes.push(createFlake(w, h, true));
+            }
+        } else if (snowflakes.length > targetCount) {
+            snowflakes.length = targetCount;
         }
     }
-    const storedPref = localStorage.getItem('dark-mode');
-    const darkPref = storedPref === null ? true : storedPref === 'true';
-    setDarkMode(darkPref);
-    darkToggle.addEventListener('click', () => {
-        const isDark = !document.body.classList.contains('dark-mode');
-        setDarkMode(isDark);
-        localStorage.setItem('dark-mode', isDark);
+
+    function handleSnowPointerMove(e) {
+        const x = e.touches && e.touches.length ? e.touches[0].clientX : e.clientX;
+        if (typeof x === 'number') {
+            // Subtle wind bias (-1 to +1) based on pointer horizontal position
+            const targetWind = ((x / Math.max(window.innerWidth, 1)) - 0.5) * 45;
+            snowMouseWind = targetWind;
+        }
+    }
+
+    function startWinterSnow() {
+        if (snowFadeTimeout) {
+            clearTimeout(snowFadeTimeout);
+            snowFadeTimeout = null;
+        }
+        if (!snowCanvas) {
+            snowCanvas = document.createElement('canvas');
+            snowCanvas.id = 'winterSnowCanvas';
+            snowCanvas.className = 'winter-snow-canvas';
+            snowCanvas.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(snowCanvas);
+            snowCtx = snowCanvas.getContext('2d');
+            createSnowSprites();
+            resizeSnowCanvas();
+            window.addEventListener('resize', resizeSnowCanvas, { passive: true });
+            window.addEventListener('mousemove', handleSnowPointerMove, { passive: true });
+            window.addEventListener('touchmove', handleSnowPointerMove, { passive: true });
+        }
+
+        requestAnimationFrame(() => {
+            if (snowCanvas) snowCanvas.classList.add('active');
+        });
+
+        if (snowRaf) return;
+        lastSnowTick = performance.now();
+        let smoothWind = 0;
+
+        function renderSnow(now) {
+            if (currentTheme !== 'winter' || !snowCanvas || !snowCtx) {
+                snowRaf = null;
+                return;
+            }
+            const dt = Math.min((now - lastSnowTick) / 1000, 0.05);
+            lastSnowTick = now;
+
+            if (!document.hidden) {
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                const timeSec = now * 0.001;
+                smoothWind += (snowMouseWind - smoothWind) * 0.03;
+
+                snowCtx.clearRect(0, 0, w, h);
+
+                for (let i = 0; i < snowflakes.length; i++) {
+                    const f = snowflakes[i];
+                    f.y += f.vy * dt;
+                    f.x += (Math.sin(timeSec * f.swayFreq + f.phase) * f.swayAmp + smoothWind * (0.4 + f.size / 30)) * dt;
+                    f.rotation += f.vRot * dt;
+
+                    if (f.y > h + 30) {
+                        f.y = -28;
+                        f.x = Math.random() * w;
+                    }
+                    if (f.x > w + 30) f.x = -28;
+                    if (f.x < -30) f.x = w + 28;
+
+                    const sprite = snowSprites[f.spriteIdx];
+                    snowCtx.globalAlpha = f.alpha;
+                    if (f.spriteIdx === 2) {
+                        snowCtx.drawImage(sprite, f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
+                    } else {
+                        snowCtx.save();
+                        snowCtx.translate(f.x, f.y);
+                        snowCtx.rotate(f.rotation);
+                        snowCtx.drawImage(sprite, -f.size / 2, -f.size / 2, f.size, f.size);
+                        snowCtx.restore();
+                    }
+                }
+                snowCtx.globalAlpha = 1;
+            }
+
+            snowRaf = requestAnimationFrame(renderSnow);
+        }
+
+        snowRaf = requestAnimationFrame(renderSnow);
+    }
+
+    function stopWinterSnow() {
+        if (snowCanvas) {
+            snowCanvas.classList.remove('active');
+        }
+        if (snowFadeTimeout) clearTimeout(snowFadeTimeout);
+        snowFadeTimeout = setTimeout(() => {
+            if (currentTheme === 'winter') return;
+            if (snowRaf) {
+                cancelAnimationFrame(snowRaf);
+                snowRaf = null;
+            }
+            if (snowCanvas) {
+                snowCanvas.remove();
+                snowCanvas = null;
+                snowCtx = null;
+                snowflakes = [];
+            }
+            window.removeEventListener('resize', resizeSnowCanvas);
+            window.removeEventListener('mousemove', handleSnowPointerMove);
+            window.removeEventListener('touchmove', handleSnowPointerMove);
+        }, 620);
+    }
+
+    function setTheme(theme, userTriggered = false) {
+        if (!['dark', 'light', 'winter'].includes(theme)) theme = 'dark';
+        const prevTheme = currentTheme;
+        currentTheme = theme;
+
+        document.body.classList.toggle('dark-mode', theme === 'dark');
+        document.body.classList.toggle('winter-mode', theme === 'winter');
+
+        themeBtns.forEach(btn => {
+            const isActive = btn.dataset.theme === theme;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+
+        localStorage.setItem('portfolio-theme', theme);
+        localStorage.setItem('dark-mode', theme === 'dark' ? 'true' : 'false');
+
+        if (theme === 'winter') {
+            startWinterSnow();
+            if (userTriggered && prevTheme !== 'winter') {
+                const gazeText = document.getElementById('gazebotText');
+                const gazeBubble = document.getElementById('gazebotBubble');
+                if (gazeText && gazeBubble) {
+                    gazeText.textContent = "Brrr! ❄️ Winter Mode activated! Watch the snowflakes fall!";
+                    gazeBubble.classList.add('active');
+                    if (window.gazeThemeTimeout) clearTimeout(window.gazeThemeTimeout);
+                    window.gazeThemeTimeout = setTimeout(() => {
+                        gazeBubble.classList.remove('active');
+                    }, 5500);
+                }
+            }
+        } else {
+            stopWinterSnow();
+        }
+    }
+
+    function cycleTheme() {
+        const order = ['dark', 'light', 'winter'];
+        const nextIdx = (order.indexOf(currentTheme) + 1) % order.length;
+        setTheme(order[nextIdx], true);
+    }
+
+    // Load saved theme (with backwards compatibility for old 'dark-mode' key)
+    let initialTheme = localStorage.getItem('portfolio-theme');
+    if (!initialTheme) {
+        const legacyDark = localStorage.getItem('dark-mode');
+        initialTheme = legacyDark === 'false' ? 'light' : 'dark';
+    }
+    setTheme(initialTheme, false);
+
+    themeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            setTheme(btn.dataset.theme, true);
+        });
     });
     const contactIconsContainer = document.querySelector('.contact-icons'); 
     const locationIconWrapper = document.getElementById('locationIconWrapper');
@@ -1198,8 +1457,11 @@ document.addEventListener("DOMContentLoaded", () => {
             { id: 'github', title: 'GitHub Profile', desc: 'github.com/asifur8282', category: 'Links', icon: '🐙', tag: 'Link', action: () => window.open('https://github.com/asifur8282', '_blank') },
             { id: 'linkedin', title: 'LinkedIn Profile', desc: 'linkedin.com/in/asifur06rahaman', category: 'Links', icon: '🔗', tag: 'Link', action: () => window.open('https://linkedin.com/in/asifur06rahaman', '_blank') },
 
-            // Actions
-            { id: 'theme', title: 'Toggle Theme', desc: 'Switch between Dark Mode and Light Mode', category: 'Actions', icon: '🌓', tag: 'Action', action: () => document.getElementById('darkModeToggle')?.click() },
+            // Actions / Themes
+            { id: 'winter', title: 'Winter Mode (Snowfall)', desc: 'Activate icy Winter theme with animated falling snowflakes', category: 'Themes & Actions', icon: '❄️', tag: 'Theme', action: () => setTheme('winter', true) },
+            { id: 'dark', title: 'Dark Mode', desc: 'Switch to sleek obsidian Dark Mode', category: 'Themes & Actions', icon: '🌙', tag: 'Theme', action: () => setTheme('dark', true) },
+            { id: 'light', title: 'Light Mode', desc: 'Switch to crisp glassmorphic Light Mode', category: 'Themes & Actions', icon: '☀️', tag: 'Theme', action: () => setTheme('light', true) },
+            { id: 'theme', title: 'Cycle Theme', desc: 'Cycle between Dark, Light, and Winter themes', category: 'Themes & Actions', icon: '🎨', tag: 'Action', action: cycleTheme },
 
             // Easter Eggs
             { id: 'matrix', title: 'matrix', desc: 'Enter the Matrix (Green falling digital rain)', category: 'Easter Eggs', icon: '🟢', tag: 'Fun', action: triggerMatrixRain },

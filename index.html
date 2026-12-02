@@ -15,8 +15,8 @@
     <meta property="og:image" content="https://asifur-rahaman-portfolio.vercel.app/web-banner.jpg" />
     <meta property="og:url" content="https://asifur-rahaman-portfolio.vercel.app/" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="stylesheet" href="styles.css?v=1.0.8" />
-    <script defer src="script.js?v=1.0.8"></script>
+    <link rel="stylesheet" href="styles.css?v=1.0.9" />
+    <script defer src="script.js?v=1.0.9"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preload" href="asifurimage.webp" as="image" fetchpriority="high">
@@ -45,10 +45,30 @@
                 </button>
             </li>
             <li class="nav-toggle">
-                <button id="darkModeToggle" class="dark-mode-btn glass-btn" aria-label="Toggle dark mode">
-                    <span id="darkModeIcon">☀️</span>
-                    <span id="darkModeText">Light Mode</span>
-                </button>
+                <div class="theme-switcher" role="group" aria-label="Theme switcher">
+                    <button type="button" class="theme-btn active" data-theme="dark" aria-label="Dark mode" aria-pressed="true" title="Dark Mode">
+                        <span class="theme-icon" aria-hidden="true">🌙</span>
+                        <span class="theme-label">Dark</span>
+                    </button>
+                    <button type="button" class="theme-btn" data-theme="light" aria-label="Light mode" aria-pressed="false" title="Light Mode">
+                        <span class="theme-icon" aria-hidden="true">☀️</span>
+                        <span class="theme-label">Light</span>
+                    </button>
+                    <button type="button" class="theme-btn theme-btn-winter" data-theme="winter" aria-label="Winter mode" aria-pressed="false" title="Winter Mode (Snowfall)">
+                        <svg class="theme-icon snowflake-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="12" y1="2" x2="12" y2="22"></line>
+                            <line x1="3.34" y1="7" x2="20.66" y2="17"></line>
+                            <line x1="20.66" y1="7" x2="3.34" y2="17"></line>
+                            <polyline points="9.5 5 12 7.5 14.5 5"></polyline>
+                            <polyline points="9.5 19 12 16.5 14.5 19"></polyline>
+                            <polyline points="4.5 10.6 7.8 9.6 6.8 6.3"></polyline>
+                            <polyline points="17.2 17.7 16.2 14.4 19.5 13.4"></polyline>
+                            <polyline points="17.2 6.3 16.2 9.6 19.5 10.6"></polyline>
+                            <polyline points="4.5 13.4 7.8 14.4 6.8 17.7"></polyline>
+                        </svg>
+                        <span class="theme-label">Winter</span>
+                    </button>
+                </div>
             </li>
         </ul>
     </nav>
